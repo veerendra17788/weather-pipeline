@@ -2,8 +2,8 @@ import json, os
 import pandas as pd
 import glob
 
-
-
+# Resolve raw/ relative to this file, so the script works from any working directory
+RAW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "raw")
 
 def transform_file(filepath):
     
@@ -26,7 +26,7 @@ def transform_file(filepath):
     return df
 
 def transform_all(): 
-    files = glob.glob("raw/*.json")
+    files = glob.glob(os.path.join(RAW_DIR, "*.json"))
 
     frames = []
     for path in files:
@@ -34,6 +34,9 @@ def transform_all():
         if df is None:
             continue
         frames.append(df)
+
+    if not frames:
+        raise FileNotFoundError(f"No usable JSON files found in {RAW_DIR}. Run extract.py first.")
 
     all_data = pd.concat(frames, ignore_index=True)
 
