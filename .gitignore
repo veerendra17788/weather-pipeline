@@ -1,3 +1,5 @@
 venv/
 *.db
 weather.db*
+raw/
+__pycache__/
