@@ -1,8 +1,18 @@
 import requests, os, json
 from datetime import date
+import logging, time
 URL = "https://api.open-meteo.com/v1/forecast/"
 
-def fetch_city(name, lat, long):
+
+logging.basicConfig(
+
+    level = logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+    handlers=[logging.FileHandler("pipeline.log"), logging.StreamHandler()],
+)
+logger = logging.getLogger(__name__)
+
+def fetch_city(name, lat, long, retries=3, wait=2):
     
 
     params = {
@@ -12,22 +22,21 @@ def fetch_city(name, lat, long):
         "timezone":"auto",
         "past_days":7
     }
-    try:
-        response = requests.get(URL, params=params, timeout=10)
-        response.raise_for_status()
-    except requests.exceptions.Timeout:
-        print(f"{name}: the request timed out")
-        return None
-    except requests.exceptions.RequestException as e:
-        print(f"{name}: request failed: {e}")
-        return None
 
-    data = response.json()
+    for attempt in range(1, retries+1):
+        try:
+            response = requests.get(URL, params=params, timeout=10)
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.RequestException as e:
+            logger.warning(f"{name}: attempt {attempt}/{retries} failed: {e}")
+            time.sleep(wait)
+    logger.error(f"{name}: all {retries} attempts failed")
 
     # for key, val in data.items():
     #     print(key, val)
 
-    return data
+    return None
 
 
 def save_raw(name, data):
@@ -38,7 +47,7 @@ def save_raw(name, data):
         with open(filename, "w") as f:
             json.dump(data, f)
     except OSError as e:
-        print(f"{name}: could not save file: {e}")
+        logger.error(f"{name}: could not save file: {e}")
         
 
 cities = {
@@ -56,6 +65,7 @@ if __name__ == "__main__":
         if data is None:
             continue
         save_raw(name, data)
+        logger.info(f"{name}: save OK")
 
     
 
