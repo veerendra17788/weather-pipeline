@@ -1,5 +1,4 @@
 from transform import transform_all
-from config import DB_PATH
 
 import sqlite3
 
@@ -8,7 +7,7 @@ def load_data():
 
     df["date"] = df["date"].dt.strftime("%Y-%m-%d")
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect("weather.db")
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS weather (

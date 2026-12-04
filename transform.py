@@ -1,9 +1,12 @@
 import json, os
 import pandas as pd
 import glob, logging
-from config import RAW_DIR, setup_logging
 
-setup_logging()
+logging.basicConfig(
+     level = logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+    handlers=[logging.FileHandler("pipeline.log"), logging.StreamHandler()],
+)
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +16,9 @@ def drop_invalid(df, valid, reason, filename):
         logger.error(f"{filename}: {bad} {reason}")
     return df[valid]
 
+# Resolve raw/ relative to this file, so the script works from any working directory
+RAW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "raw")
+
 def transform_file(filepath):
     
     filename = os.path.basename(filepath)
@@ -21,7 +27,7 @@ def transform_file(filepath):
         with open(filepath) as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
-        logger.error(f"{filename}: could not read file: {e}")
+        print(f"error: {e}")
         return None
 
     df = pd.DataFrame(data["daily"])
@@ -43,15 +49,14 @@ def transform_file(filepath):
     reason = 'rows have range not between -60 and 60'
     df = drop_invalid(df, valid, reason, filename)
 
-    valid = (df["rain_mm"] >= 0) & df["rain_mm"].notnull()
+    valid = df["rain_mm"] >= 0 & df["rain_mm"].notnull()
     reason = "rows have rain_mm < 0"
     df = drop_invalid(df, valid, reason, filename)
 
     return df
 
 def transform_all(): 
-    # sorted: file names end with the date, so the newest file is loaded last and wins the upsert
-    files = sorted(glob.glob(os.path.join(RAW_DIR, "*_*.json")), key=lambda p: (p.rsplit("_", 1)[1], p))
+    files = glob.glob(os.path.join(RAW_DIR, "*.json"))
 
     frames = []
     for path in files:
