@@ -3,3 +3,4 @@ venv/
 weather.db*
 raw/
 __pycache__/
+*.log
