@@ -1,16 +1,12 @@
 import requests, os, json
 from datetime import date
 import logging, time
+from config import  RAW_DIR, setup_logging, cities
 URL = "https://api.open-meteo.com/v1/forecast/"
 
-
-logging.basicConfig(
-
-    level = logging.INFO,
-    format="%(asctime)s %(levelname)s %(message)s",
-    handlers=[logging.FileHandler("pipeline.log"), logging.StreamHandler()],
-)
+setup_logging()
 logger = logging.getLogger(__name__)
+
 
 def fetch_city(name, lat, long, retries=3, wait=2):
     
@@ -40,32 +36,34 @@ def fetch_city(name, lat, long, retries=3, wait=2):
 
 
 def save_raw(name, data):
-    os.makedirs("raw", exist_ok=True)
-    name = name.replace(" ", "_")
-    filename = f"raw/{name}_{date.today()}.json"
     try:
+        os.makedirs(RAW_DIR, exist_ok=True)
+        name = name.replace(" ", "_")
+        filename = os.path.join(RAW_DIR, f"{name}_{date.today()}.json")
         with open(filename, "w") as f:
             json.dump(data, f)
+        return True
     except OSError as e:
         logger.error(f"{name}: could not save file: {e}")
-        
+        return False
 
-cities = {
-    "Hyderabad": (17.38, 78.48),
-    "Mumbai":    (19.07, 72.88),
-    "Delhi":     (28.61, 77.21),
-    "London":    (51.51, -0.13),
-    "New York":  (40.71, -74.01)
-}
-
-if __name__ == "__main__":
+def extract_all(cities):
+    failed=[]
     for name, (lat, long) in cities.items():
         data = fetch_city(name, lat, long)
 
         if data is None:
+            failed.append(name)
             continue
-        save_raw(name, data)
-        logger.info(f"{name}: save OK")
+        if save_raw(name, data): 
+            logger.info(f"{name}: save OK")
+        else:
+            failed.append(name)
+            logger.error(f"{name}: save Failed")
+    return failed
+
+if __name__ == "__main__":
+    print(extract_all(cities))
 
     
 
