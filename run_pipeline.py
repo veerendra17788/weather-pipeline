@@ -16,7 +16,10 @@ if __name__ == "__main__":
             code = 1
             for name in failed:
                 logger.error(f"extract failed for {name}")
-        load_data() #tansform layer will call internally
+        cnt = load_data() #tansform layer will call internally
+        if(cnt > 0):
+            code = 1
+            logger.error(f"{cnt} file(s) failed")
     except Exception:
         logger.exception("pipeline crashed")
         code = 2
