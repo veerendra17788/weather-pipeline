@@ -7,11 +7,25 @@ This is a project I am growing step by step towards a full cloud data pipeline (
 ## Architecture
 
 ```
-Open-Meteo API  ->  raw JSON files  ->  pandas transform  ->  SQLite (weather.db)  ->  SQL queries
-  extract.py            raw/              transform.py            load.py              queries.sql
+Open-Meteo API  ->  raw JSON files  ->  pandas transform  ->  SQLite: flat weather table  ->  star schema  ->  SQL queries
+  extract.py            raw/              transform.py            load.py                  fill_model.py     queries.sql
 
                  run_pipeline.py runs extract, then load (load runs transform)
-                 config.py holds the paths and the logging setup
+                 build_model.py creates the star schema tables (model.sql), fill_model.py fills them
+                 config.py holds the paths, the country list, the date range and the logging setup
+```
+
+The star schema (Stage 4):
+
+```
+        dim_date                         dim_city
+  (date_key, date, year,            (city_key, city_name, country,
+   quarter, month, weekday...)       latitude, longitude, elevation, timezone)
+          \                                /
+           \                              /
+            +------   fact_weather  ------+
+                  (city_key, date_key,
+                   temp_max, temp_min, temp_avg, rain_mm)
 ```
 
 | Step | File | What it does |
@@ -21,8 +35,10 @@ Open-Meteo API  ->  raw JSON files  ->  pandas transform  ->  SQLite (weather.db
 | Transform | `transform.py` | Reads the raw files (oldest first), renames columns, converts dates and adds `temp_avg`. Drops bad rows and logs how many: `temp_max < temp_min`, nulls, temperatures outside -60 to 60, negative rain. |
 | Load | `load.py` | Loads only the raw files that are new or changed since the last run (tracked in the `load_log` table), oldest first. Each file is transformed and written into the `weather` table with an upsert. Returns the number of files that failed. |
 | Run | `run_pipeline.py` | The single entry point. Runs extract and load, and ends with an exit code (see below). |
-| Test | `test_transform.py` | Unit tests for the quality checks. They use fake data in a temporary folder. |
-| Analyze | `queries.sql` | Four SQL queries: hottest day per city, total rainfall, average temperature ranking, and a rolling 3-day average. |
+| Model | `model.sql`, `build_model.py` | `model.sql` defines the three star schema tables (`dim_city`, `dim_date`, `fact_weather`). `build_model.py` runs it. Safe to run twice. |
+| Fill model | `fill_model.py` | Fills the star schema from the flat `weather` table: `dim_city` (5 cities, newest raw file per city), `dim_date` (every day from 2026-01-01 to 2030-12-31), then `fact_weather`. Returns an exit code. |
+| Test | `test_transform.py`, `test_load.py` | Unit tests for the quality checks and for the incremental load. They use fake data in a temporary folder. |
+| Analyze | `queries.sql` | Seven SQL queries. Four on the flat table (hottest day, total rainfall, average temperature ranking, rolling 3-day average) and three on the star schema (rain per country per month, rainy days per country per quarter, days with no data). |
 
 ## How to run
 
@@ -30,9 +46,14 @@ Requires Python 3.
 
 ```
 pip install -r requirements.txt
-python run_pipeline.py
+python run_pipeline.py      # extract and load the flat weather table
+python build_model.py       # create the star schema tables (once)
+python fill_model.py        # fill the star schema from the weather table
 python test_transform.py
+python test_load.py
 ```
+
+Run `build_model.py` before `fill_model.py`, because the tables must exist first. `fill_model.py` fills the dimensions before the fact table, because the fact table has foreign keys to them.
 
 It works from any folder, because every path is built from the script's own location. Then run the queries in `queries.sql` against `weather.db` (for example with the SQLite Viewer extension in VS Code, or Python's `sqlite3` module).
 
@@ -69,6 +90,14 @@ The command uses the full path of the virtual environment's Python, because the 
 - **Absolute paths.** A scheduler does not start in the project folder, so relative paths would write files in the wrong place.
 - **Exit codes.** A scheduler only reads the exit code, not the logs. If one city fails, the pipeline still loads the others, but it exits with 1 so the failure is visible. The trade-off is partial data in the database.
 - **Bad rows are dropped and counted in the log.** A sudden jump in dropped rows is a sign that the source changed.
+- **The grain is declared first.** One row in `fact_weather` is the weather of one city on one date. The primary key `(city_key, date_key)` enforces that rule, so a duplicate row is impossible. An extra `id` column would not prevent duplicates and nothing points to fact rows.
+- **Dimensions use surrogate keys.** `city_key` is a number created by SQLite (`INTEGER PRIMARY KEY`). City names can repeat across countries and can change, so the name is not a safe key. A unique constraint on `(city_name, country)` protects against duplicates.
+- **The dimension is loaded with an upsert, not `INSERT OR REPLACE`.** `REPLACE` deletes the old row and inserts a new one, which changes the surrogate key and leaves fact rows pointing to nothing. `ON CONFLICT DO UPDATE` updates the row in place and keeps its key. `dim_date` uses `INSERT OR IGNORE`, because a date never changes.
+- **`dim_date` has every date, not only the dates with data.** It covers 2026 to 2030, so future forecast days always find their dimension row. It also makes missing days visible: a query found 16 days (10 to 25 Nov 2026) with no data, because the pipeline did not run then.
+- **The fact table is filled with one SQL statement (set-based).** `INSERT ... SELECT` joins the flat table to both dimensions to look up the keys, and an upsert makes it safe to repeat.
+- **An inner join can drop rows without an error.** A weather row with no matching dimension row is simply left out. So after each load I check that `fact_weather` has the same number of rows as `weather` (194 and 194). I tested this by deleting one date from `dim_date`: the fact table lost 5 rows and the function still returned success.
+- **Foreign keys are switched on for every connection.** SQLite does not enforce them by default, so each script runs `PRAGMA foreign_keys = ON`.
+- **Weekday and month names are fixed lists in the code.** `strftime("%A")` depends on the language of the computer.
 
 ## Sample result
 
@@ -82,7 +111,17 @@ Average temperature per city (query 3), for 27 Oct to 9 Nov 2026:
 | New York | 13.3 | 4 |
 | London | 10.6 | 5 |
 
-The table has 70 rows: 5 cities x 14 days.
+The table had 70 rows at that time: 5 cities x 14 days.
+
+Total rain in mm per country per month (query 5, on the star schema), for 27 Oct to 20 Dec 2026:
+
+| Country | Oct | Nov | Dec |
+|---|---|---|---|
+| India | 115.1 | 16.5 | 4.2 |
+| United Kingdom | 4.0 | 14.6 | 51.0 |
+| United States | 0.0 | 53.4 | 56.2 |
+
+India has 3 cities, so its numbers add up three cities. The flat table could not answer this question, because it has no country column.
 
 ## Stages done
 
@@ -106,6 +145,12 @@ The table has 70 rows: 5 cities x 14 days.
   Trade-off: there is extra state to maintain. A file that is re-written with identical content is reloaded, which wastes a little work but is harmless because of the upsert.
   Limitation: this works because the source is files. For a database table or an API without files, I would use a watermark (for example `updated_at`) with a lookback window instead. A corrupt file is retried on every run and counted as failed.
 
+- **Stage 4: dimensional modeling (star schema).**
+  Problem: the flat `weather` table has no country, month or quarter, so a question like "rain per country per month" needs repeated columns or text tricks. It also cannot show which days have no data.
+  Solution: a star schema. `fact_weather` (grain: one city on one date) holds the measures, `dim_city` and `dim_date` describe them. Surrogate keys, foreign keys, and upserts keep it safe to rebuild. The design note is in `DESIGN_stage4.md`. Result: 5 cities, 1,826 dates and 194 facts, and the average max temperature per city is identical in the flat table and in the star schema.
+  Trade-off: more tables, a join in every query, and an extra build step. For 5 cities this is more structure than the data needs. I did it to learn the pattern, and it pays off when the data and the questions grow.
+  Limitation: the countries are typed by hand in `config.py` (a geocoding API is the planned replacement). The fact table is rebuilt from the flat table, not loaded directly. `fill_model.py` is not yet called from `run_pipeline.py`. History is not tracked: if a city's attributes change, the old value is overwritten (slowly changing dimensions solve this).
+
 ## What I learned
 
 - How an extract, transform, load pipeline fits together and why each step is a separate file.
@@ -116,8 +161,13 @@ The table has 70 rows: 5 cities x 14 days.
 - Why a log must not lie: `save_raw` now returns True or False, so "save OK" only appears when the file was saved.
 - Why the "done" record is written after the data is saved, and why the modified time must be read before the file is read.
 - The options for detecting new data (file ledger, watermark, lookback, hash) and when each one fits.
+- What a fact, a dimension and the grain are, and why the grain is declared first.
+- Why a surrogate key is better than a natural key, and why `INSERT OR REPLACE` is dangerous on a dimension.
+- That a join can silently lose rows, so row counts must be compared after a load.
+- That a full date dimension shows the days with no data, which a fact table alone cannot show.
 
 ## What's next
 
-- **Stage 4:** star schema modeling: split the flat `weather` table into a fact table and dimension tables.
-- **Later:** Spark, Delta Lake on Databricks, and Azure.
+- **Stage 4, part 2:** slowly changing dimensions (history of changed attributes) and bridge tables, with `fill_model.py` added to `run_pipeline.py`, and a geocoding API instead of the hand-typed country list.
+- **Stage 5:** Spark, for the moment when 5 cities become 50,000 and pandas runs out of memory.
+- **Later:** Delta Lake on Databricks, and Azure.
