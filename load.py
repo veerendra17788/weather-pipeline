@@ -14,11 +14,18 @@ def load_data():
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS weather (
-            city Text, date Text, 
+            city_id INTEGER, date Text,
             temp_max Real, temp_min Real, rain_mm Real, temp_avg Real,
-            Primary Key (city, date)
+            Primary Key (city_id, date)
         )
     """)
+
+    # CREATE TABLE IF NOT EXISTS does not change a table that already exists. An old weather table
+    # (with a city name column) would silently accept city ids as text, so stop here instead.
+    columns = [r[1] for r in conn.execute("PRAGMA table_info(weather)")]
+    if "city_id" not in columns:
+        conn.close()
+        raise RuntimeError("weather has the old schema (city name). Run: python migrate_to_city_id.py --yes")
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS load_log(
@@ -47,8 +54,10 @@ def load_data():
             else:
                 df["date"] = df["date"].dt.strftime("%Y-%m-%d")
 
-            rows = df[["city", "date", "temp_max", "temp_min", "rain_mm", "temp_avg"]].values.tolist()
-            conn.executemany("Insert Or Replace into weather values (?,?,?,?,?,?)", rows)
+            rows = df[["city_id", "date", "temp_max", "temp_min", "rain_mm", "temp_avg"]].values.tolist()
+            conn.executemany(
+                "Insert Or Replace into weather (city_id, date, temp_max, temp_min, rain_mm, temp_avg) values (?,?,?,?,?,?)",
+                rows)
 
             rows = (filename, mtime, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
             conn.execute("insert or Replace into load_log values(?,?,?)", rows)

@@ -1,0 +1,54 @@
+name,country_code
+Hyderabad,IN
+Mumbai,IN
+Delhi,IN
+Bengaluru,IN
+Chennai,IN
+Kolkata,IN
+Pune,IN
+Ahmedabad,IN
+Jaipur,IN
+Kochi,IN
+Hyderabad,PK
+Karachi,PK
+Lahore,PK
+London,GB
+Manchester,GB
+Edinburgh,GB
+London,CA
+Toronto,CA
+Vancouver,CA
+New York,US
+Los Angeles,US
+Chicago,US
+Houston,US
+Seattle,US
+Miami,US
+San Francisco,US
+Paris,FR
+Berlin,DE
+Madrid,ES
+Rome,IT
+Amsterdam,NL
+Dublin,IE
+Stockholm,SE
+Zurich,CH
+Dubai,AE
+Singapore,SG
+Tokyo,JP
+Seoul,KR
+Beijing,CN
+Shanghai,CN
+Bangkok,TH
+Jakarta,ID
+Sydney,AU
+Melbourne,AU
+Auckland,NZ
+Cairo,EG
+Lagos,NG
+Nairobi,KE
+Johannesburg,ZA
+Sao Paulo,BR
+Buenos Aires,AR
+Mexico City,MX
+Santiago,CL

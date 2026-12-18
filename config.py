@@ -9,21 +9,8 @@ MODEL_SQL_PATH = os.path.join(BASE_DIR, "model.sql")
 START_DATE = '2026-01-01'
 END_DATE = '2030-12-31'
 
-cities = {
-    "Hyderabad": (17.38, 78.48),
-    "Mumbai":    (19.07, 72.88),
-    "Delhi":     (28.61, 77.21),
-    "London":    (51.51, -0.13),
-    "New York":  (40.71, -74.01)
-}
-
-country_city_mapping = {
-   "Hyderabad":  "India",
-    "Mumbai":    "India",
-    "Delhi":     "India",
-    "New York":    "United States",
-    "London":  "United Kingdom"
-}
+# The list of cities is no longer typed here.
+# It lives in cities.csv (name, country_code); geocode.py resolves it into cities_resolved.json.
 
 def setup_logging():
     logging.basicConfig(

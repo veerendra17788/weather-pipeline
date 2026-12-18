@@ -1,5 +1,6 @@
 CREATE TABLE IF NOT EXISTS dim_city (
     city_key INTEGER PRIMARY KEY,
+    source_city_id INTEGER NOT NULL UNIQUE,
     city_name TEXT NOT NULL,
     country TEXT NOT NULL,
     latitude REAL,

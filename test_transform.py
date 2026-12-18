@@ -4,11 +4,11 @@ import json, os, tempfile
 from transform import transform_file
 
 
-def make_file(rows):
+def make_file(rows, filename="999_2026-01-01.json"):
     """Write a fake raw JSON file in a temporary folder and return its path.
-    The real raw/ folder is never touched."""
+    The real raw/ folder is never touched. The file name is <city_id>_<date>.json."""
     folder = tempfile.mkdtemp()
-    path = os.path.join(folder, "Test_City_2026-01-01.json")
+    path = os.path.join(folder, filename)
     with open(path, "w") as f:
         json.dump({"daily": rows}, f)
     return path
@@ -34,7 +34,7 @@ def test_drops_bad_rows():
 
     assert len(result) == 1, f"expected 1 row, got {len(result)}"
     assert result.iloc[0]["temp_max"] == 20, "the wrong row was kept"
-    assert result.iloc[0]["city"] == "Test City"
+    assert result.iloc[0]["city_id"] == 999, "the city id must come from the file name"
 
 
 def test_keeps_all_good_rows():
@@ -51,7 +51,19 @@ def test_keeps_all_good_rows():
     assert result["temp_avg"].tolist() == [15.0, 17.0, 13.0]
 
 
+def test_file_name_without_city_id_is_rejected():
+    rows = {
+        "time": ["2026-01-01"],
+        "temperature_2m_max": [20],
+        "temperature_2m_min": [10],
+        "precipitation_sum": [0],
+    }
+    # an old-style name (city name instead of id) must not be loaded
+    assert transform_file(make_file(rows, "Delhi_2026-01-01.json")) is None
+
+
 if __name__ == "__main__":
     test_drops_bad_rows()
     test_keeps_all_good_rows()
+    test_file_name_without_city_id_is_rejected()
     print("All tests passed")

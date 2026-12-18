@@ -1,6 +1,7 @@
 from extract import extract_all
 import logging
-from config import setup_logging, cities
+from config import setup_logging
+from geocode import geocode_cities, load_resolved
 from load import load_data
 import sys
 
@@ -11,7 +12,11 @@ logger = logging.getLogger("run_pipeline")
 if __name__ == "__main__":
     code = 0
     try: 
-        failed = extract_all(cities)
+        # look up any NEW city in cities.csv (a city that is already known costs no API call).
+        # If a lookup fails, we still extract the cities we know, but the exit code will be 1.
+        if geocode_cities() != 0:
+            code = 1
+        failed = extract_all(list(load_resolved().values()))
         if len(failed) != 0:
             code = 1
             for name in failed:

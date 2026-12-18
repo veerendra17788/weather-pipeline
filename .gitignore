@@ -4,3 +4,5 @@ weather.db*
 raw/
 __pycache__/
 *.log
+*.tmp
+raw_migration_backup/

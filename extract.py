@@ -1,7 +1,8 @@
 import requests, os, json
 from datetime import date
 import logging, time
-from config import  RAW_DIR, setup_logging, cities
+from config import  RAW_DIR, setup_logging
+from geocode import load_resolved
 URL = "https://api.open-meteo.com/v1/forecast/"
 
 setup_logging()
@@ -35,35 +36,38 @@ def fetch_city(name, lat, long, retries=3, wait=2):
     return None
 
 
-def save_raw(name, data):
+def save_raw(city_id, data):
+    # The file name starts with the city id (not the name): two cities can share a name
+    # (Hyderabad in India and in Pakistan), but an id is unique.
     try:
         os.makedirs(RAW_DIR, exist_ok=True)
-        name = name.replace(" ", "_")
-        filename = os.path.join(RAW_DIR, f"{name}_{date.today()}.json")
+        filename = os.path.join(RAW_DIR, f"{city_id}_{date.today()}.json")
         with open(filename, "w") as f:
             json.dump(data, f)
         return True
     except OSError as e:
-        logger.error(f"{name}: could not save file: {e}")
+        logger.error(f"city {city_id}: could not save file: {e}")
         return False
 
 def extract_all(cities):
+    """cities = list of resolved cities (from cities_resolved.json). Returns the labels that failed."""
     failed=[]
-    for name, (lat, long) in cities.items():
-        data = fetch_city(name, lat, long)
+    for city in cities:
+        label = f"{city['name']}, {city['country_code']}"      # for the log only
+        data = fetch_city(label, city["latitude"], city["longitude"])
 
         if data is None:
-            failed.append(name)
+            failed.append(label)
             continue
-        if save_raw(name, data): 
-            logger.info(f"{name}: save OK")
+        if save_raw(city["id"], data):
+            logger.info(f"{label}: save OK")
         else:
-            failed.append(name)
-            logger.error(f"{name}: save Failed")
+            failed.append(label)
+            logger.error(f"{label}: save Failed")
     return failed
 
 if __name__ == "__main__":
-    print(extract_all(cities))
+    print(extract_all(list(load_resolved().values())))
 
     
 

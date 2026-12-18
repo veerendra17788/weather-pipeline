@@ -6,31 +6,42 @@
 -- The number of rainy days (more than 10 mm) per country, per quarter.
 -- dates in dim_date between 2026-10-27 and 2026-12-20 with no row in fact_weather (a LEFT JOIN or NOT EXISTS, the anti-join from your practice). It should return 16 days.
 
-select city, date, temp_max from (
-    select city, date, temp_max,
-           rank() over (partition by city order by temp_max desc) as rnk
-    from weather
+-- Queries 1-4 use the flat weather table. It has only city_id, so we join dim_city to show the name.
+-- We group and partition by city_id (not by name), because two cities can have the same name.
+
+select city_name, country, date, temp_max from (
+    select c.city_name, c.country, w.date, w.temp_max,
+           rank() over (partition by w.city_id order by w.temp_max desc) as rnk
+    from weather w
+    join dim_city c on c.source_city_id = w.city_id
 ) t where rnk = 1;
 
 select
-    city, 
-    round(sum(rain_mm), 1) as total_rainfall
-from weather
-group by city;
+    c.city_name,
+    c.country,
+    round(sum(w.rain_mm), 1) as total_rainfall
+from weather w
+join dim_city c on c.source_city_id = w.city_id
+group by w.city_id, c.city_name, c.country;
 
 
-select city,
-       round(avg(temp_avg), 1) as avg_temp,
-       rank() over (order by avg(temp_avg) desc) as rnk
-from weather
-group by city;
+select c.city_name,
+       c.country,
+       round(avg(w.temp_avg), 1) as avg_temp,
+       rank() over (order by avg(w.temp_avg) desc) as rnk
+from weather w
+join dim_city c on c.source_city_id = w.city_id
+group by w.city_id, c.city_name, c.country;
 
 
 SELECT
-    city, 
-    temp_avg,
-    avg(temp_avg) over(partition by city order by date rows between 2 preceding and current row) as rolling_avg
-from weather;
+    c.city_name,
+    c.country,
+    w.date,
+    w.temp_avg,
+    avg(w.temp_avg) over(partition by w.city_id order by w.date rows between 2 preceding and current row) as rolling_avg
+from weather w
+join dim_city c on c.source_city_id = w.city_id;
 
 SELECT
     c.country,

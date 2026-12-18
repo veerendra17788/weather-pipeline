@@ -1,44 +1,41 @@
-from config import RAW_DIR, country_city_mapping, setup_logging, DB_PATH, START_DATE, END_DATE
-import glob, os, json, logging, sqlite3, sys, datetime
+from config import setup_logging, DB_PATH, START_DATE, END_DATE
+from geocode import load_resolved
+import logging, sqlite3, sys, datetime
 
 setup_logging()
 
 logger = logging.getLogger(__name__)
 
 def build_dim_city():
-    files = sorted(glob.glob(os.path.join(RAW_DIR, "*.json")))
-    # keep only the newest file of each city (files are sorted by name, so the last one per city is the newest)
-    latest_file = {}
-    for file in files:
-        filename = os.path.basename(file)
-        city_name = filename.rsplit("_", 1)[0].replace("_", " ")
-        latest_file[city_name] = file
+    # The city details (id, country, coordinates, timezone) come from cities_resolved.json,
+    # which geocode.py built from cities.csv. No hand-typed country list any more.
+    resolved = load_resolved()
+    if not resolved:
+        logger.error("cities_resolved.json is empty or missing. Run: python geocode.py")
+        return 1
 
-    city_dict = {}
-    for city_name, file in latest_file.items():
-        with open(file, 'r') as f:
-            test = json.load(f)
-        if(city_name not in country_city_mapping):
-            logger.warning(f"no country for {city_name}")
-            return 1
-
-        city_dict[city_name] = (city_name, country_city_mapping[city_name], test["longitude"], test["latitude"], test["elevation"], test["timezone"])
-   
+    rows = [
+        (c["id"], c["name"], c["country"], c["longitude"], c["latitude"], c["elevation"], c["timezone"])
+        for c in resolved.values()
+    ]
 
     conn = sqlite3.connect(DB_PATH)
-    
+
     try:
         conn.execute('PRAGMA foreign_keys = ON;')
-        for key, value in city_dict.items():
-            conn.execute(
-                'INSERT INTO dim_city (city_name, country, longitude, latitude, elevation, timezone) '
-                'VALUES (?,?,?,?,?,?) '
-                'ON CONFLICT (city_name, country) DO UPDATE SET '
-                'longitude = excluded.longitude, latitude = excluded.latitude, '
-                'elevation = excluded.elevation, timezone = excluded.timezone',
-                value)
-            
+        # source_city_id is the business key from the geocoding API. city_key (the surrogate key)
+        # is created by SQLite. If the city already exists, update it in place and keep its city_key.
+        conn.executemany(
+            'INSERT INTO dim_city (source_city_id, city_name, country, longitude, latitude, elevation, timezone) '
+            'VALUES (?,?,?,?,?,?,?) '
+            'ON CONFLICT (source_city_id) DO UPDATE SET '
+            'city_name = excluded.city_name, country = excluded.country, '
+            'longitude = excluded.longitude, latitude = excluded.latitude, '
+            'elevation = excluded.elevation, timezone = excluded.timezone',
+            rows)
+
         conn.commit()
+        logger.info(f"dim_city ready: {len(rows)} cities")
         return 0
     except Exception:
         logger.exception("failed")
@@ -104,7 +101,7 @@ def build_fact_weather():
         '(city_key, date_key, temp_max, temp_min, temp_avg, rain_mm) '
         'SELECT c.city_key, d.date_key, w.temp_max, w.temp_min, w.temp_avg, w.rain_mm '
         'FROM weather w '
-        'JOIN dim_city c ON c.city_name = w.city '
+        'JOIN dim_city c ON c.source_city_id = w.city_id '
         'JOIN dim_date d ON d.date = w.date '
         'WHERE true '
         'ON CONFLICT (city_key, date_key) DO UPDATE SET '
@@ -115,6 +112,15 @@ def build_fact_weather():
         )
 
         conn.commit()
+
+        # An inner join drops a row silently when its city or date has no dimension row.
+        # So compare the counts: every weather row must have become one fact row.
+        weather_rows = conn.execute("SELECT COUNT(*) FROM weather").fetchone()[0]
+        fact_rows = conn.execute("SELECT COUNT(*) FROM fact_weather").fetchone()[0]
+        if weather_rows != fact_rows:
+            logger.error(f"fact_weather has {fact_rows} rows but weather has {weather_rows}: rows were lost in the join")
+            return 1
+        logger.info(f"fact_weather ready: {fact_rows} rows")
         return 0
 
     except Exception:

@@ -26,8 +26,15 @@ def transform_file(filepath):
         logger.error(f"error: {e}")
         return None
 
+    # the file name is <city_id>_<date>.json, for example 1269843_2026-12-17.json
+    try:
+        city_id = int(filename.rsplit("_", 1)[0])
+    except ValueError:
+        logger.error(f"{filename}: the file name must start with the city id, for example 1269843_2026-12-17.json")
+        return None
+
     df = pd.DataFrame(data["daily"])
-    df["city"] = filename.rsplit("_", 1)[0].replace("_", " ")
+    df["city_id"] = city_id
 
     df = df.rename(columns={"time": "date", "temperature_2m_max": "temp_max", "temperature_2m_min": "temp_min", "precipitation_sum":"rain_mm"})
     df["date"] = pd.to_datetime(df["date"])
