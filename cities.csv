@@ -1,54 +1,54 @@
-name,country_code
-Hyderabad,IN
-Mumbai,IN
-Delhi,IN
-Bengaluru,IN
-Chennai,IN
-Kolkata,IN
-Pune,IN
-Ahmedabad,IN
-Jaipur,IN
-Kochi,IN
-Hyderabad,PK
-Karachi,PK
-Lahore,PK
-London,GB
-Manchester,GB
-Edinburgh,GB
-London,CA
-Toronto,CA
-Vancouver,CA
-New York,US
-Los Angeles,US
-Chicago,US
-Houston,US
-Seattle,US
-Miami,US
-San Francisco,US
-Paris,FR
-Berlin,DE
-Madrid,ES
-Rome,IT
-Amsterdam,NL
-Dublin,IE
-Stockholm,SE
-Zurich,CH
-Dubai,AE
-Singapore,SG
-Tokyo,JP
-Seoul,KR
-Beijing,CN
-Shanghai,CN
-Bangkok,TH
-Jakarta,ID
-Sydney,AU
-Melbourne,AU
-Auckland,NZ
-Cairo,EG
-Lagos,NG
-Nairobi,KE
-Johannesburg,ZA
-Sao Paulo,BR
-Buenos Aires,AR
-Mexico City,MX
-Santiago,CL
+name,country_code,region
+Hyderabad,IN,Asia-Pacific
+Mumbai,IN,Asia-Pacific
+Delhi,IN,Asia-Pacific
+Bengaluru,IN,Asia-Pacific
+Chennai,IN,Asia-Pacific
+Kolkata,IN,Asia-Pacific
+Pune,IN,Asia-Pacific
+Ahmedabad,IN,Asia-Pacific
+Jaipur,IN,Asia-Pacific
+Kochi,IN,Asia-Pacific
+Hyderabad,PK,Asia-Pacific
+Karachi,PK,Asia-Pacific
+Lahore,PK,Asia-Pacific
+London,GB,Europe
+Manchester,GB,Europe
+Edinburgh,GB,Europe
+London,CA,Americas
+Toronto,CA,Americas
+Vancouver,CA,Americas
+New York,US,Americas
+Los Angeles,US,Americas
+Chicago,US,Americas
+Houston,US,Americas
+Seattle,US,Americas
+Miami,US,Americas
+San Francisco,US,Americas
+Paris,FR,Europe
+Berlin,DE,Europe
+Madrid,ES,Europe
+Rome,IT,Europe
+Amsterdam,NL,Europe
+Dublin,IE,Europe
+Stockholm,SE,Europe
+Zurich,CH,Europe
+Dubai,AE,Middle East & Africa
+Singapore,SG,Asia-Pacific
+Tokyo,JP,Asia-Pacific
+Seoul,KR,Asia-Pacific
+Beijing,CN,Asia-Pacific
+Shanghai,CN,Asia-Pacific
+Bangkok,TH,Asia-Pacific
+Jakarta,ID,Asia-Pacific
+Sydney,AU,Asia-Pacific
+Melbourne,AU,Asia-Pacific
+Auckland,NZ,Asia-Pacific
+Cairo,EG,Middle East & Africa
+Lagos,NG,Middle East & Africa
+Nairobi,KE,Middle East & Africa
+Johannesburg,ZA,Middle East & Africa
+Sao Paulo,BR,Americas
+Buenos Aires,AR,Americas
+Mexico City,MX,Americas
+Santiago,CL,Americas

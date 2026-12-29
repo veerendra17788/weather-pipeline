@@ -1,5 +1,5 @@
 from config import setup_logging, DB_PATH, START_DATE, END_DATE
-from geocode import load_resolved
+from geocode import load_resolved, load_regions
 import logging, sqlite3, sys, datetime
 
 setup_logging()
@@ -14,10 +14,17 @@ def build_dim_city():
         logger.error("cities_resolved.json is empty or missing. Run: python geocode.py")
         return 1
 
-    rows = [
-        (c["id"], c["name"], c["country"], c["longitude"], c["latitude"], c["elevation"], c["timezone"])
-        for c in resolved.values()
-    ]
+    # The region is read from cities.csv on every run, so editing the CSV and re-running changes it.
+    regions = load_regions()
+
+    rows = []
+    for key, c in resolved.items():
+        region = regions.get(key)
+        if not region:
+            logger.error(f"no region in cities.csv for {key}")
+            return 1
+        rows.append((c["id"], c["name"], c["country"], region,
+                     c["longitude"], c["latitude"], c["elevation"], c["timezone"]))
 
     conn = sqlite3.connect(DB_PATH)
 
@@ -26,10 +33,10 @@ def build_dim_city():
         # source_city_id is the business key from the geocoding API. city_key (the surrogate key)
         # is created by SQLite. If the city already exists, update it in place and keep its city_key.
         conn.executemany(
-            'INSERT INTO dim_city (source_city_id, city_name, country, longitude, latitude, elevation, timezone) '
-            'VALUES (?,?,?,?,?,?,?) '
+            'INSERT INTO dim_city (source_city_id, city_name, country, region, longitude, latitude, elevation, timezone) '
+            'VALUES (?,?,?,?,?,?,?,?) '
             'ON CONFLICT (source_city_id) DO UPDATE SET '
-            'city_name = excluded.city_name, country = excluded.country, '
+            'city_name = excluded.city_name, country = excluded.country, region = excluded.region, '
             'longitude = excluded.longitude, latitude = excluded.latitude, '
             'elevation = excluded.elevation, timezone = excluded.timezone',
             rows)
@@ -131,10 +138,15 @@ def build_fact_weather():
         
 
 
+def build_all():
+    """Fill the whole star schema. The order matters: the fact table has foreign keys to both
+    dimensions, so they must be filled first. Stops at the first step that fails. Returns 0 or 1."""
+    for step in (build_dim_city, build_dim_date, build_fact_weather):
+        code = step()
+        if code != 0:
+            return code
+    return 0
+
+
 if __name__ == "__main__":
-    code = build_dim_city()
-    if code == 0:
-        code = build_dim_date()
-    if code == 0:
-        code = build_fact_weather()
-    sys.exit(code)
+    sys.exit(build_all())

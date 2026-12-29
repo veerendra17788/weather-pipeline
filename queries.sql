@@ -74,3 +74,17 @@ where w.date_key is null
 and 
 d.date between '2026-10-27' and '2026-12-20'
 order by d.date;
+
+-- Q8: rain per region per month (full months only). Uses the CURRENT region of each city (type 1).
+select
+    c.region,
+    d.year,
+    d.month,
+    round(sum(w.rain_mm), 1) as total_rain_mm,
+    count(*) as city_days
+from fact_weather w
+join dim_city c on w.city_key = c.city_key
+join dim_date d on w.date_key = d.date_key
+where d.date < '2026-12-01'
+group by c.region, d.year, d.month
+order by c.region, d.year, d.month;

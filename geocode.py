@@ -39,6 +39,16 @@ def lookup(name, country_code, retries=3, wait=2):
     return None
 
 
+def load_regions():
+    """{'Mumbai|IN': 'Asia-Pacific', ...} read from cities.csv, fresh on every call."""
+    regions = {}
+    with open(CITIES_CSV, "r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            key = city_key(row["name"].strip(), row["country_code"].strip().upper())
+            regions[key] = (row.get("region") or "").strip()
+    return regions
+
+
 def load_resolved():
     if not os.path.exists(CITIES_RESOLVED):
         return {}

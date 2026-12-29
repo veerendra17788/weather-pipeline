@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS dim_city (
     source_city_id INTEGER NOT NULL UNIQUE,
     city_name TEXT NOT NULL,
     country TEXT NOT NULL,
+    region TEXT,
     latitude REAL,
     longitude REAL,
     elevation REAL,
